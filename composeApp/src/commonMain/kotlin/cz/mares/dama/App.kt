@@ -1,6 +1,10 @@
 package cz.mares.dama
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,21 +15,21 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -39,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,7 +67,9 @@ fun App() {
         var botDifficulty by remember { mutableStateOf(BotDifficulty.MEDIUM) }
         var humanColor by remember { mutableStateOf(PieceColor.WHITE) }
         var manualFlip by remember { mutableStateOf(false) }
-        var showRulesCard by remember { mutableStateOf(false) }
+
+        var showRulesDialog by remember { mutableStateOf(false) }
+        var showMatchSetupDialog by remember { mutableStateOf(false) }
 
         var boardState by remember {
             mutableStateOf(CheckersEngine.createInitialState(CheckersVariant.CESKA))
@@ -89,7 +97,6 @@ fun App() {
             botResultRecordedForGame = false
         }
 
-        // Obnova prihlaseneho uctu z lokalni mezipameti po startu
         LaunchedEffect(Unit) {
             val restored = FirebaseClient.restoreSession()
             if (restored != null) {
@@ -97,7 +104,6 @@ fun App() {
             }
         }
 
-        // Tah AI bota na pozadi
         val isBotsTurn = mainSection == MainSection.LOCAL_GAME &&
             localPlayMode == LocalPlayMode.VS_BOT &&
             boardState.outcome == GameOutcome.ONGOING &&
@@ -119,7 +125,6 @@ fun App() {
             }
         }
 
-        // Automaticky zapis vysledku proti AI botovi pro prihlaseneho hrace
         LaunchedEffect(boardState.outcome) {
             val acc = currentAccount
             if (acc != null &&
@@ -186,61 +191,14 @@ fun App() {
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                // Horni lista aplikace
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MiniPieceBadge(color = PieceColor.WHITE, isKing = true, size = 30.dp)
-                        Column {
-                            Text(
-                                text = "Dáma PM",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = selectedVariant.fullTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = (mainSection == MainSection.LOCAL_GAME),
-                            onClick = { mainSection = MainSection.LOCAL_GAME },
-                            label = { Text("Hra") }
-                        )
-                        FilterChip(
-                            selected = (mainSection == MainSection.ONLINE_HUB),
-                            onClick = { mainSection = MainSection.ONLINE_HUB },
-                            label = {
-                                Text(
-                                    if (currentAccount != null) {
-                                        "🌐 ${currentAccount?.nick}"
-                                    } else {
-                                        "🌐 Online"
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        )
-                    }
-                }
+                // Horni kompaktni lista bez orezavani textu
+                TopHeaderBar(
+                    selectedVariant = selectedVariant,
+                    mainSection = mainSection,
+                    isLoggedIn = (currentAccount != null),
+                    onSelectSection = { mainSection = it },
+                    onOpenRules = { showRulesDialog = true }
+                )
 
                 if (mainSection == MainSection.ONLINE_HUB) {
                     OnlineHubScreen(
@@ -265,116 +223,21 @@ fun App() {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // 5 prepinacu her (Ceska, Zrava, Americka, Polska 10x10, Ruska)
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(CheckersVariant.entries) { variant ->
-                                FilterChip(
-                                    selected = (selectedVariant == variant),
-                                    onClick = {
-                                        if (selectedVariant != variant) {
-                                            startFreshGame(variant = variant)
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            text = "${variant.badge} ${variant.shortTitle}",
-                                            fontWeight = if (selectedVariant == variant) {
-                                                FontWeight.Bold
-                                            } else {
-                                                FontWeight.Normal
-                                            }
-                                        )
-                                    }
-                                )
-                            }
-                        }
-
-                        // Nastaveni rezimu (Proti AI / 2 hraci, sila bota a pravidla)
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        LocalPlayMode.entries.forEach { mode ->
-                                            FilterChip(
-                                                selected = (localPlayMode == mode),
-                                                onClick = {
-                                                    if (localPlayMode != mode) {
-                                                        startFreshGame(mode = mode)
-                                                    }
-                                                },
-                                                label = { Text(mode.title) }
-                                            )
-                                        }
-                                    }
-                                    TextButton(onClick = { showRulesCard = !showRulesCard }) {
-                                        Text(if (showRulesCard) "Skrýt pravidla" else "📖 Pravidla")
-                                    }
+                        // Prehledny 5-sloupcovy prepinac vsech 5 variant damy
+                        VariantSegmentedBar(
+                            selectedVariant = selectedVariant,
+                            onSelectVariant = { variant ->
+                                if (selectedVariant != variant) {
+                                    startFreshGame(variant = variant)
                                 }
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
 
-                                if (localPlayMode == LocalPlayMode.VS_BOT) {
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        items(BotDifficulty.entries) { diff ->
-                                            FilterChip(
-                                                selected = (botDifficulty == diff),
-                                                onClick = { botDifficulty = diff },
-                                                label = { Text(diff.title) }
-                                            )
-                                        }
-                                        item {
-                                            FilterChip(
-                                                selected = (humanColor == PieceColor.BLACK),
-                                                onClick = {
-                                                    val nextSide = humanColor.opposite
-                                                    startFreshGame(playerSide = nextSide)
-                                                },
-                                                label = {
-                                                    Text("Barva: ${humanColor.labelCz}")
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                if (showRulesCard) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = selectedVariant.rulesSummary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Horni hrac (souper / horni strana desky)
                         val topSideColor = if (boardFlipped) PieceColor.WHITE else PieceColor.BLACK
                         val bottomSideColor = topSideColor.opposite
 
+                        // Horni hrac + tlacitko pro zmenu rezimu / sily AI
                         PlayerStatusStrip(
                             color = topSideColor,
                             name = labelForSide(
@@ -387,10 +250,12 @@ fun App() {
                             piecesCount = boardState.countPieces(topSideColor),
                             kingsCount = boardState.countKings(topSideColor),
                             isTurn = boardState.outcome == GameOutcome.ONGOING && boardState.turn == topSideColor,
-                            isThinking = botThinking && boardState.turn == topSideColor
+                            isThinking = botThinking && boardState.turn == topSideColor,
+                            actionChipLabel = "⚙️ Změnit",
+                            onActionChipClick = { showMatchSetupDialog = true }
                         )
 
-                        // Sachovnice roztazena na plnou sirku obrazovky s presne ctvercovou vyskou
+                        // Sachovnice roztazena na plnou sirku displeje s presne ctvercovou vyskou
                         BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
@@ -398,7 +263,7 @@ fun App() {
                             val useCompactLandscape = maxWidth > 540.dp && maxWidth > maxHeight * 0.85f
                             val boardModifier = if (useCompactLandscape) {
                                 Modifier
-                                    .width((maxHeight - 140.dp).coerceAtLeast(280.dp))
+                                    .width((maxHeight - 150.dp).coerceAtLeast(260.dp))
                                     .aspectRatio(1f)
                             } else {
                                 Modifier
@@ -437,7 +302,7 @@ fun App() {
                             )
                         }
 
-                        // Spodni hrac (hrac u spodni hrany desky)
+                        // Spodni hrac
                         PlayerStatusStrip(
                             color = bottomSideColor,
                             name = labelForSide(
@@ -465,48 +330,55 @@ fun App() {
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
+                                    .padding(horizontal = 10.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val titleText = when (boardState.outcome) {
-                                        GameOutcome.WHITE_WINS -> "🏆 Vítězí Bílý!"
-                                        GameOutcome.BLACK_WINS -> "🏆 Vítězí Černý!"
-                                        GameOutcome.DRAW -> "🤝 Remíza!"
-                                        GameOutcome.ONGOING -> ""
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val titleText = when (boardState.outcome) {
+                                            GameOutcome.WHITE_WINS -> "🏆 Vítězí Bílý!"
+                                            GameOutcome.BLACK_WINS -> "🏆 Vítězí Černý!"
+                                            GameOutcome.DRAW -> "🤝 Remíza!"
+                                            GameOutcome.ONGOING -> ""
+                                        }
+                                        Text(
+                                            text = titleText,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            text = boardState.outcomeReason,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
                                     }
-                                    Text(
-                                        text = titleText,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = boardState.outcomeReason,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Button(
                                         onClick = { startFreshGame() },
                                         shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.heightIn(min = 48.dp)
                                     ) {
-                                        Text("Hrát znovu")
+                                        Text("Odveta", fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                                     }
                                 }
                             }
                         }
 
-                        // Ovladaci tlacitka partie
+                        // Spodni ovladaci lista 4 akcnich tlacitek bez lamani slov
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             OutlinedButton(
                                 enabled = undoStack.isNotEmpty() && !botThinking,
@@ -518,39 +390,90 @@ fun App() {
                                         botResultRecordedForGame = false
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
                             ) {
-                                Text("↩️ Zpět")
+                                Text("↩️ Zpět", fontSize = 13.sp, softWrap = false, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { manualFlip = !manualFlip },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
                             ) {
-                                Text("🔄 Otočit")
+                                Text("🔄 Otočit", fontSize = 13.sp, softWrap = false, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showMatchSetupDialog = true },
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("⚙️ Soupeř", fontSize = 13.sp, softWrap = false, maxLines = 1)
                             }
                             Button(
                                 onClick = { startFreshGame() },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f)
+                                shape = RoundedCornerShape(13.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
                             ) {
-                                Text("🆕 Nová")
+                                Text(
+                                    text = "🆕 Nová",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "© 2026 Created by Pavel Mareš",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(bottom = 8.dp)
+                                .padding(top = 2.dp, bottom = 6.dp)
                         )
                     }
                 }
             }
+        }
+
+        if (showMatchSetupDialog) {
+            MatchSetupDialog(
+                currentMode = localPlayMode,
+                currentDifficulty = botDifficulty,
+                currentHumanColor = humanColor,
+                onDismiss = { showMatchSetupDialog = false },
+                onApply = { newMode, newDiff, newColor ->
+                    val needsRestart = (newMode != localPlayMode) ||
+                        (newMode == LocalPlayMode.VS_BOT && newColor != humanColor)
+                    botDifficulty = newDiff
+                    if (needsRestart) {
+                        startFreshGame(mode = newMode, playerSide = newColor)
+                    } else {
+                        localPlayMode = newMode
+                    }
+                    showMatchSetupDialog = false
+                }
+            )
+        }
+
+        if (showRulesDialog) {
+            RulesOverviewDialog(
+                initialVariant = selectedVariant,
+                onDismiss = { showRulesDialog = false }
+            )
         }
 
         if (showAuthDialog) {
@@ -562,6 +485,156 @@ fun App() {
                     showAuthDialog = false
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun TopHeaderBar(
+    selectedVariant: CheckersVariant,
+    mainSection: MainSection,
+    isLoggedIn: Boolean,
+    onSelectSection: (MainSection) -> Unit,
+    onOpenRules: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            MiniPieceBadge(color = PieceColor.WHITE, isKing = true, size = 30.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Dáma PM",
+                    fontSize = 17.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${selectedVariant.tabTitle} dáma • ${selectedVariant.boardLabel}",
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Segmentovy prepinac Hra | Online
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val gameActive = (mainSection == MainSection.LOCAL_GAME)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (gameActive) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectSection(MainSection.LOCAL_GAME) }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Text(
+                                text = "Hra",
+                                fontSize = 13.sp,
+                                fontWeight = if (gameActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (gameActive) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    val onlineActive = (mainSection == MainSection.ONLINE_HUB)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (onlineActive) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectSection(MainSection.ONLINE_HUB) }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            if (isLoggedIn) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (onlineActive) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.tertiary
+                                            }
+                                        )
+                                )
+                            }
+                            Text(
+                                text = "Online",
+                                fontSize = 13.sp,
+                                fontWeight = if (onlineActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (onlineActive) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                softWrap = false,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Ciste tlacitko Pravidla hry
+            Surface(
+                shape = RoundedCornerShape(13.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .clickable { onOpenRules() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "📖",
+                        fontSize = 17.sp
+                    )
+                }
+            }
         }
     }
 }
@@ -590,25 +663,33 @@ private fun PlayerStatusStrip(
     kingsCount: Int,
     isTurn: Boolean,
     isThinking: Boolean,
-    extraRightText: String? = null
+    extraRightText: String? = null,
+    actionChipLabel: String? = null,
+    onActionChipClick: (() -> Unit)? = null
 ) {
-    val containerColor = if (isTurn) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-    }
-
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = containerColor,
+        color = if (isTurn) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (isTurn) 1.5.dp else 1.dp,
+            color = if (isTurn) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = 10.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -617,19 +698,22 @@ private fun PlayerStatusStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                MiniPieceBadge(color = color, isKing = kingsCount > 0, size = 24.dp)
-                Column {
+                MiniPieceBadge(color = color, isKing = kingsCount > 0, size = 25.dp)
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = name,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "$piecesCount kamenů • $kingsCount dam",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        lineHeight = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
             }
@@ -640,30 +724,310 @@ private fun PlayerStatusStrip(
             ) {
                 if (isThinking) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(15.dp),
                         strokeWidth = 2.dp
                     )
                     Text(
                         text = "Přemýšlí...",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        softWrap = false,
+                        maxLines = 1
                     )
                 } else if (extraRightText != null) {
                     Text(
                         text = extraRightText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        softWrap = false,
+                        maxLines = 1
                     )
                 } else if (isTurn) {
                     Text(
                         text = "Na tahu",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        softWrap = false,
+                        maxLines = 1
                     )
+                }
+
+                if (actionChipLabel != null && onActionChipClick != null) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onActionChipClick() }
+                    ) {
+                        Text(
+                            text = actionChipLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MatchSetupDialog(
+    currentMode: LocalPlayMode,
+    currentDifficulty: BotDifficulty,
+    currentHumanColor: PieceColor,
+    onDismiss: () -> Unit,
+    onApply: (LocalPlayMode, BotDifficulty, PieceColor) -> Unit
+) {
+    var mode by remember { mutableStateOf(currentMode) }
+    var difficulty by remember { mutableStateOf(currentDifficulty) }
+    var side by remember { mutableStateOf(currentHumanColor) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Nastavení soupeře a hry",
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Režim hry",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        LocalPlayMode.VS_BOT to "🤖 Proti AI",
+                        LocalPlayMode.TWO_PLAYERS to "👥 2 hráči"
+                    ).forEach { (itemMode, label) ->
+                        val selected = (mode == itemMode)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { mode = itemMode }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (mode == LocalPlayMode.VS_BOT) {
+                    Text(
+                        text = "Síla umělé inteligence",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    val botRows = BotDifficulty.entries.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        botRows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { diff ->
+                                    val selected = (difficulty == diff)
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { difficulty = diff }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = diff.title,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = diff.eloLabel,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Tvoje barva kamenů",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PieceColor.entries.forEach { colorOption ->
+                            val selected = (side == colorOption)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { side = colorOption }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                ) {
+                                    MiniPieceBadge(color = colorOption, isKing = false, size = 20.dp)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = colorOption.labelCz,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(mode, difficulty, side) }) {
+                Text("Potvrdit", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Zrušit")
+            }
+        }
+    )
+}
+
+@Composable
+private fun RulesOverviewDialog(
+    initialVariant: CheckersVariant,
+    onDismiss: () -> Unit
+) {
+    var inspected by remember { mutableStateOf(initialVariant) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "📖 Pravidla her",
+                fontWeight = FontWeight.ExtraBold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                VariantSegmentedBar(
+                    selectedVariant = inspected,
+                    onSelectVariant = { inspected = it }
+                )
+                Text(
+                    text = "${inspected.flagIcon} ${inspected.fullTitle}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = inspected.rulesSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                Text(
+                    text = "Tip: Kameny s povinným skokem jsou na šachovnici zvýrazněny zlatým kroužkem a cílová pole zelenými body.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Rozumím")
+            }
+        }
+    )
 }

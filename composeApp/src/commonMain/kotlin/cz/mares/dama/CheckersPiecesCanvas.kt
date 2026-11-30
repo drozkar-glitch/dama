@@ -50,8 +50,10 @@ fun CheckersBoardView(
 
     Box(
         modifier = modifier
-            .background(palette.boardBorder)
-            .padding(top = 2.dp, bottom = 2.dp)
+            .background(palette.boardBorderOuter)
+            .padding(top = 3.dp, bottom = 3.dp)
+            .background(palette.boardGoldTrim.copy(alpha = 0.72f))
+            .padding(top = 1.dp, bottom = 1.dp)
     ) {
         Box(
             modifier = Modifier
@@ -84,7 +86,15 @@ fun CheckersBoardView(
                         val sqSize = Size(cellW, cellH)
 
                         drawRect(
-                            color = if (isDark) palette.darkSquare else palette.lightSquare,
+                            brush = Brush.linearGradient(
+                                colors = if (isDark) {
+                                    listOf(palette.darkSquareTop, palette.darkSquareBottom)
+                                } else {
+                                    listOf(palette.lightSquareTop, palette.lightSquareBottom)
+                                },
+                                start = topLeft,
+                                end = Offset(topLeft.x + cellW, topLeft.y + cellH)
+                            ),
                             topLeft = topLeft,
                             size = sqSize
                         )
@@ -113,10 +123,15 @@ fun CheckersBoardView(
 
                         if (pos in mandatoryOrigins && pos != selectedSquare) {
                             drawCircle(
-                                color = palette.mandatoryRing.copy(alpha = 0.9f),
+                                color = palette.mandatoryRing.copy(alpha = 0.28f),
+                                radius = (minCell * 0.46f).coerceAtLeast(2f),
+                                center = center
+                            )
+                            drawCircle(
+                                color = palette.mandatoryRing,
                                 radius = (minCell * 0.44f).coerceAtLeast(2f),
                                 center = center,
-                                style = Stroke(width = (minCell * 0.06f).coerceAtLeast(2f))
+                                style = Stroke(width = (minCell * 0.065f).coerceAtLeast(2f))
                             )
                         }
 
@@ -132,19 +147,26 @@ fun CheckersBoardView(
                         }
 
                         if (pos in greenTargetSquares) {
-                            val dotRadius = (minCell * 0.20f).coerceAtLeast(3f)
+                            val dotRadius = (minCell * 0.19f).coerceAtLeast(3f)
                             drawCircle(
-                                color = Color.Black.copy(alpha = 0.28f),
-                                radius = dotRadius * 1.18f,
-                                center = Offset(center.x, center.y + minCell * 0.02f)
+                                color = Color.Black.copy(alpha = 0.32f),
+                                radius = dotRadius * 1.22f,
+                                center = Offset(center.x, center.y + minCell * 0.025f)
                             )
                             drawCircle(
-                                color = palette.legalMoveDot,
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF86EFAC),
+                                        palette.legalMoveDot
+                                    ),
+                                    center = Offset(center.x - dotRadius * 0.25f, center.y - dotRadius * 0.25f),
+                                    radius = (dotRadius * 1.4f).coerceAtLeast(2f)
+                                ),
                                 radius = dotRadius,
                                 center = center
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = Color.White.copy(alpha = 0.90f),
                                 radius = dotRadius,
                                 center = center,
                                 style = Stroke(width = (minCell * 0.035f).coerceAtLeast(1.5f))
@@ -154,7 +176,6 @@ fun CheckersBoardView(
                 }
             }
 
-            // Souradnice na okrajovych polich (a-h / a-j a 1-8 / 1-10)
             val coordFont = if (boardSize == 10) 8.sp else 9.sp
             Column(modifier = Modifier.fillMaxSize()) {
                 for (vRow in 0 until boardSize) {
@@ -179,10 +200,10 @@ fun CheckersBoardView(
                                         fontSize = coordFont,
                                         lineHeight = coordFont,
                                         fontWeight = FontWeight.Bold,
-                                        color = labelColor.copy(alpha = 0.86f),
+                                        color = labelColor.copy(alpha = 0.88f),
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
-                                            .padding(start = 2.dp, top = 1.dp)
+                                            .padding(start = 2.5.dp, top = 1.dp)
                                     )
                                 }
                                 if (vRow == boardSize - 1) {
@@ -192,10 +213,10 @@ fun CheckersBoardView(
                                         fontSize = coordFont,
                                         lineHeight = coordFont,
                                         fontWeight = FontWeight.Bold,
-                                        color = labelColor.copy(alpha = 0.86f),
+                                        color = labelColor.copy(alpha = 0.88f),
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
-                                            .padding(end = 2.dp, bottom = 1.dp)
+                                            .padding(end = 2.5.dp, bottom = 1.dp)
                                     )
                                 }
                             }
@@ -217,7 +238,7 @@ fun MiniPieceBadge(
         if (this.size.width <= 1f) return@Canvas
         drawRoyal3DPiece(
             center = Offset(this.size.width * 0.5f, this.size.height * 0.5f),
-            cellSize = minOf(this.size.width, this.size.height) * 1.05f,
+            cellSize = minOf(this.size.width, this.size.height) * 1.06f,
             piece = Piece(color = color, isKing = isKing),
             isSelected = false,
             isMarkedCaptured = false
@@ -233,27 +254,24 @@ private fun DrawScope.drawRoyal3DPiece(
     isMarkedCaptured: Boolean
 ) {
     val alphaFactor = if (isMarkedCaptured) 0.42f else 1f
-    val radius = (cellSize * if (isSelected) 0.41f else 0.385f).coerceAtLeast(3f)
-    val liftY = if (isSelected) -cellSize * 0.03f else 0f
+    val radius = (cellSize * if (isSelected) 0.41f else 0.388f).coerceAtLeast(3f)
+    val liftY = if (isSelected) -cellSize * 0.032f else 0f
 
-    // 1. Měkky vrzeny 3D stin pod kamenem
     drawOval(
-        color = Color.Black.copy(alpha = 0.44f * alphaFactor),
-        topLeft = Offset(center.x - radius * 1.02f, center.y - radius * 0.86f + cellSize * 0.08f),
-        size = Size(radius * 2.04f, radius * 1.94f)
+        color = Color.Black.copy(alpha = 0.48f * alphaFactor),
+        topLeft = Offset(center.x - radius * 1.04f, center.y - radius * 0.86f + cellSize * 0.085f),
+        size = Size(radius * 2.08f, radius * 1.96f)
     )
 
     if (piece.isKing) {
-        // Spodni valec zdvojene kralovske damy
         drawSingleStoneLayer(
-            center = Offset(center.x, center.y + cellSize * 0.045f + liftY),
+            center = Offset(center.x, center.y + cellSize * 0.046f + liftY),
             radius = radius,
             color = piece.color,
             alphaFactor = alphaFactor,
             isGoldTrimmed = true
         )
-        // Horni valec zdvojene kralovske damy
-        val topCenter = Offset(center.x, center.y - cellSize * 0.04f + liftY)
+        val topCenter = Offset(center.x, center.y - cellSize * 0.042f + liftY)
         drawSingleStoneLayer(
             center = topCenter,
             radius = radius * 0.96f,
@@ -263,7 +281,7 @@ private fun DrawScope.drawRoyal3DPiece(
         )
         drawRoyalCrown(
             center = topCenter,
-            radius = radius * 0.50f,
+            radius = radius * 0.52f,
             alphaFactor = alphaFactor
         )
     } else {
@@ -304,15 +322,14 @@ private fun DrawScope.drawSingleStoneLayer(
     isGoldTrimmed: Boolean
 ) {
     val safeRadius = radius.coerceAtLeast(2f)
-    val rimDrop = safeRadius * 0.14f
+    val rimDrop = safeRadius * 0.145f
 
     if (color == PieceColor.WHITE) {
-        // Spodni 3D hrana slonovinoveho kamene
         drawCircle(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFD6B47C).copy(alpha = alphaFactor),
-                    Color(0xFF8C662F).copy(alpha = alphaFactor)
+                    Color(0xFFDAB982).copy(alpha = alphaFactor),
+                    Color(0xFF8A632B).copy(alpha = alphaFactor)
                 ),
                 startY = center.y - safeRadius,
                 endY = center.y + safeRadius + rimDrop
@@ -320,45 +337,48 @@ private fun DrawScope.drawSingleStoneLayer(
             radius = safeRadius,
             center = Offset(center.x, center.y + rimDrop)
         )
-        // Horni soustruzena plocha se svetelnym odleskem
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color(0xFFFFFFFF).copy(alpha = alphaFactor),
-                    Color(0xFFF6E6C6).copy(alpha = alphaFactor),
-                    Color(0xFFD1AE73).copy(alpha = alphaFactor)
+                    Color(0xFFF8EAD0).copy(alpha = alphaFactor),
+                    Color(0xFFD4B075).copy(alpha = alphaFactor)
                 ),
-                center = Offset(center.x - safeRadius * 0.28f, center.y - safeRadius * 0.28f),
-                radius = (safeRadius * 1.35f).coerceAtLeast(2f)
+                center = Offset(center.x - safeRadius * 0.30f, center.y - safeRadius * 0.30f),
+                radius = (safeRadius * 1.36f).coerceAtLeast(2f)
             ),
             radius = safeRadius,
             center = center
         )
-        // Vnitrni soustruzene okruzi
         val ringColor = if (isGoldTrimmed) {
-            Color(0xFFB7791F).copy(alpha = 0.72f * alphaFactor)
+            Color(0xFFB7791F).copy(alpha = 0.78f * alphaFactor)
         } else {
-            Color(0xFF9C763E).copy(alpha = 0.52f * alphaFactor)
+            Color(0xFF9C763E).copy(alpha = 0.54f * alphaFactor)
         }
         drawCircle(
             color = ringColor,
             radius = safeRadius * 0.72f,
             center = center,
-            style = Stroke(width = (safeRadius * 0.08f).coerceAtLeast(1.2f))
+            style = Stroke(width = (safeRadius * 0.082f).coerceAtLeast(1.2f))
         )
         drawCircle(
-            color = Color.White.copy(alpha = 0.65f * alphaFactor),
-            radius = safeRadius * 0.92f,
+            color = Color(0xFFAC8449).copy(alpha = 0.28f * alphaFactor),
+            radius = safeRadius * 0.46f,
             center = center,
             style = Stroke(width = (safeRadius * 0.045f).coerceAtLeast(1f))
         )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.72f * alphaFactor),
+            radius = safeRadius * 0.92f,
+            center = center,
+            style = Stroke(width = (safeRadius * 0.05f).coerceAtLeast(1f))
+        )
     } else {
-        // Spodni 3D hrana kralovskeho onyxoveho kamene
         drawCircle(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF2B313B).copy(alpha = alphaFactor),
-                    Color(0xFF090B0E).copy(alpha = alphaFactor)
+                    Color(0xFF323946).copy(alpha = alphaFactor),
+                    Color(0xFF090B0F).copy(alpha = alphaFactor)
                 ),
                 startY = center.y - safeRadius,
                 endY = center.y + safeRadius + rimDrop
@@ -366,33 +386,38 @@ private fun DrawScope.drawSingleStoneLayer(
             radius = safeRadius,
             center = Offset(center.x, center.y + rimDrop)
         )
-        // Horni lesteny onyx se zretelnym kontrastem na tmavem dreve
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF5D6675).copy(alpha = alphaFactor),
-                    Color(0xFF262B33).copy(alpha = alphaFactor),
-                    Color(0xFF101318).copy(alpha = alphaFactor)
+                    Color(0xFF6B7688).copy(alpha = alphaFactor),
+                    Color(0xFF282E38).copy(alpha = alphaFactor),
+                    Color(0xFF101319).copy(alpha = alphaFactor)
                 ),
-                center = Offset(center.x - safeRadius * 0.28f, center.y - safeRadius * 0.28f),
-                radius = (safeRadius * 1.35f).coerceAtLeast(2f)
+                center = Offset(center.x - safeRadius * 0.30f, center.y - safeRadius * 0.30f),
+                radius = (safeRadius * 1.36f).coerceAtLeast(2f)
             ),
             radius = safeRadius,
             center = center
         )
         val ringColor = if (isGoldTrimmed) {
-            Color(0xFFEAB308).copy(alpha = 0.78f * alphaFactor)
+            Color(0xFFF0B952).copy(alpha = 0.84f * alphaFactor)
         } else {
-            Color(0xFFA0AEC0).copy(alpha = 0.50f * alphaFactor)
+            Color(0xFF94A3B8).copy(alpha = 0.52f * alphaFactor)
         }
         drawCircle(
             color = ringColor,
             radius = safeRadius * 0.72f,
             center = center,
-            style = Stroke(width = (safeRadius * 0.08f).coerceAtLeast(1.2f))
+            style = Stroke(width = (safeRadius * 0.082f).coerceAtLeast(1.2f))
         )
         drawCircle(
-            color = Color(0xFFCBD5E1).copy(alpha = 0.42f * alphaFactor),
+            color = Color(0xFF64748B).copy(alpha = 0.30f * alphaFactor),
+            radius = safeRadius * 0.46f,
+            center = center,
+            style = Stroke(width = (safeRadius * 0.045f).coerceAtLeast(1f))
+        )
+        drawCircle(
+            color = Color(0xFFE2E8F0).copy(alpha = 0.46f * alphaFactor),
             radius = safeRadius * 0.93f,
             center = center,
             style = Stroke(width = (safeRadius * 0.05f).coerceAtLeast(1f))
@@ -405,8 +430,8 @@ private fun DrawScope.drawRoyalCrown(
     radius: Float,
     alphaFactor: Float
 ) {
-    val w = radius * 1.25f
-    val h = radius * 0.88f
+    val w = radius * 1.26f
+    val h = radius * 0.90f
     val left = center.x - w * 0.5f
     val right = center.x + w * 0.5f
     val bottom = center.y + h * 0.48f
@@ -429,7 +454,7 @@ private fun DrawScope.drawRoyalCrown(
         path = crownPath,
         brush = Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFFFE57F).copy(alpha = alphaFactor),
+                Color(0xFFFFEC99).copy(alpha = alphaFactor),
                 Color(0xFFF59E0B).copy(alpha = alphaFactor),
                 Color(0xFFB45309).copy(alpha = alphaFactor)
             ),
@@ -439,11 +464,11 @@ private fun DrawScope.drawRoyalCrown(
     )
     drawPath(
         path = crownPath,
-        color = Color(0xFF78350F).copy(alpha = 0.85f * alphaFactor),
+        color = Color(0xFF78350F).copy(alpha = alphaFactor * 0.88f),
         style = Stroke(width = (radius * 0.11f).coerceAtLeast(1f))
     )
 
-    val jewelR = (radius * 0.12f).coerceAtLeast(1.2f)
+    val jewelR = (radius * 0.13f).coerceAtLeast(1.2f)
     drawCircle(
         color = Color(0xFFFFFBEB).copy(alpha = alphaFactor),
         radius = jewelR,

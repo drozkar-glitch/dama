@@ -1,6 +1,10 @@
 package cz.mares.dama
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,12 +14,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -40,26 +46,119 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+val CheckersVariant.flagIcon: String
+    get() = when (this) {
+        CheckersVariant.CESKA -> "🇨🇿"
+        CheckersVariant.ZRAVA -> "🔄"
+        CheckersVariant.AMERICKA -> "🇺🇸"
+        CheckersVariant.POLSKA -> "🌍"
+        CheckersVariant.RUSKA -> "⚡"
+    }
+
+val CheckersVariant.tabTitle: String
+    get() = when (this) {
+        CheckersVariant.CESKA -> "Česká"
+        CheckersVariant.ZRAVA -> "Žravá"
+        CheckersVariant.AMERICKA -> "Americká"
+        CheckersVariant.POLSKA -> "Polská"
+        CheckersVariant.RUSKA -> "Ruská"
+    }
+
+val CheckersVariant.boardLabel: String
+    get() = if (boardSize == 10) "10×10" else "8×8"
+
+@Composable
+fun VariantSegmentedBar(
+    selectedVariant: CheckersVariant,
+    onSelectVariant: (CheckersVariant) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CheckersVariant.entries.forEach { variant ->
+                val isSelected = (variant == selectedVariant)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Transparent
+                    },
+                    shadowElevation = if (isSelected) 2.dp else 0.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectVariant(variant) }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = variant.flagIcon,
+                            fontSize = 13.sp,
+                            lineHeight = 14.sp
+                        )
+                        Text(
+                            text = variant.tabTitle,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private enum class OnlineSubTab(val label: String) {
-    TABLES("🌐 Online stoly (1v1)"),
+    TABLES("🌐 Online stoly"),
     LEADERBOARD("🏆 Žebříčky")
 }
 
 private enum class RankingFilter(val label: String, val botDifficulty: BotDifficulty?) {
     ELO("Celkové ELO", null),
-    BOT1("Bot: Začátečník", BotDifficulty.EASY),
-    BOT2("Bot: Pokročilý", BotDifficulty.MEDIUM),
-    BOT3("Bot: Mistr", BotDifficulty.HARD),
-    BOT4("Bot: Velmistr", BotDifficulty.EXPERT)
+    BOT1("Začátečník", BotDifficulty.EASY),
+    BOT2("Pokročilý", BotDifficulty.MEDIUM),
+    BOT3("Mistr", BotDifficulty.HARD),
+    BOT4("Velmistr", BotDifficulty.EXPERT)
 }
 
 @Composable
@@ -118,38 +217,54 @@ fun OnlineHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Karta uctu hrace
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                containerColor = MaterialTheme.colorScheme.surface
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (account == null) {
-                    Text(
-                        text = "Účet hráče pro online stoly",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Žebříčky jsou veřejné, ale pro hru člověk proti člověku u online stolu a zápis vlastních výsledků je nutná registrace nebo přihlášení.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MiniPieceBadge(color = PieceColor.WHITE, isKing = true, size = 32.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hráčský účet Dáma PM",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Žebříčky jsou volně přístupné. Pro online stoly 1v1 a ukládání výher se přihlas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Button(
                         onClick = onRequireAuth,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text("Přihlásit se / Registrovat účet")
+                        Text(
+                            text = "Přihlásit se / Registrovat účet",
+                            fontWeight = FontWeight.Bold,
+                            softWrap = false,
+                            maxLines = 1
+                        )
                     }
                 } else {
                     Row(
@@ -157,23 +272,41 @@ fun OnlineHubScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            MiniPieceBadge(color = PieceColor.WHITE, isKing = true, size = 34.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.nick,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val botTotalWins =
+                                    account.bot1Wins + account.bot2Wins + account.bot3Wins + account.bot4Wins
+                                Text(
+                                    text = "Online ${account.onlineWins}V/${account.onlineLosses}P/${account.onlineDraws}R • AI výhry: $botTotalWins",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
                             Text(
-                                text = "👑 ${account.nick}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "ELO ${account.elo} • Online: ${account.onlineWins}V / ${account.onlineLosses}P / ${account.onlineDraws}R",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            val botTotalWins =
-                                account.bot1Wins + account.bot2Wins + account.bot3Wins + account.bot4Wins
-                            Text(
-                                text = "Výhry nad AI: $botTotalWins (${account.bot1Wins}/${account.bot2Wins}/${account.bot3Wins}/${account.bot4Wins})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "ELO ${account.elo}",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -184,9 +317,11 @@ fun OnlineHubScreen(
                         OutlinedButton(
                             onClick = onLogout,
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text("Odhlásit")
+                            Text("Odhlásit", softWrap = false, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { showDeleteConfirm = true },
@@ -194,37 +329,55 @@ fun OnlineHubScreen(
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text("Smazat účet")
+                            Text("Smazat účet", softWrap = false, maxLines = 1)
                         }
                     }
                 }
             }
         }
 
-        // Prepinac Online stoly vs Zebricky
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Segmentovy prepinac Online stoly vs Zebricky
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            OnlineSubTab.entries.forEach { tab ->
-                val selected = (subTab == tab)
-                if (selected) {
-                    Button(
-                        onClick = { subTab = tab },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OnlineSubTab.entries.forEach { tab ->
+                    val selected = (subTab == tab)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { subTab = tab }
                     ) {
-                        Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { subTab = tab },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -246,32 +399,27 @@ fun OnlineHubScreen(
         }
 
         if (subTab == OnlineSubTab.TABLES) {
-            // Zalozeni noveho online stolu s volbou varianty
             Card(
                 shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Založit nový stůl (člověk vs. člověk)",
+                        text = "Založit nový stůl (člověk proti člověku)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp)
-                    ) {
-                        items(CheckersVariant.entries) { v ->
-                            FilterChip(
-                                selected = (newRoomVariant == v),
-                                onClick = { newRoomVariant = v },
-                                label = { Text("${v.badge} ${v.shortTitle}") }
-                            )
-                        }
-                    }
+                    VariantSegmentedBar(
+                        selectedVariant = newRoomVariant,
+                        onSelectVariant = { newRoomVariant = it }
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -295,36 +443,44 @@ fun OnlineHubScreen(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text("➕ Založit stůl (${newRoomVariant.shortTitle})")
+                            Text(
+                                text = "➕ Založit stůl • ${newRoomVariant.tabTitle}",
+                                fontWeight = FontWeight.Bold,
+                                softWrap = false,
+                                maxLines = 1
+                            )
                         }
                         OutlinedButton(
                             onClick = { scope.launch { refreshData() } },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("🔄")
+                            Text("🔄 Obnovit", softWrap = false, maxLines = 1)
                         }
                     }
                 }
             }
 
-            // Filtr zobrazenych stolu
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 2.dp)
             ) {
                 item {
                     FilterChip(
                         selected = (tableVariantFilter == null),
                         onClick = { tableVariantFilter = null },
-                        label = { Text("Všechny varianty") }
+                        label = { Text("Všechny hry") }
                     )
                 }
                 items(CheckersVariant.entries) { v ->
                     FilterChip(
                         selected = (tableVariantFilter == v),
                         onClick = { tableVariantFilter = v },
-                        label = { Text(v.shortTitle) }
+                        label = { Text("${v.flagIcon} ${v.tabTitle}") }
                     )
                 }
             }
@@ -346,10 +502,14 @@ fun OnlineHubScreen(
             } else if (visibleTables.isEmpty()) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Momentálně tu nečeká žádný otevřený stůl. Založ první stůl nahoře a pozvi soupeře!",
+                        text = "Momentálně tu nečeká žádný otevřený stůl. Založ stůl nahoře a pozvi soupeře!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -359,6 +519,10 @@ fun OnlineHubScreen(
                 visibleTables.forEach { room ->
                     Card(
                         shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -370,7 +534,7 @@ fun OnlineHubScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${room.variant.badge} ${room.variant.fullTitle}",
+                                    text = "${room.variant.flagIcon} ${room.variant.fullTitle}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
@@ -408,9 +572,14 @@ fun OnlineHubScreen(
                                             }
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
-                                    Text(if (isParticipant) "Do hry" else "Přisednout")
+                                    Text(
+                                        text = if (isParticipant) "Do hry" else "Přisednout",
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
                                 }
                             } else {
                                 Text(
@@ -424,7 +593,6 @@ fun OnlineHubScreen(
                 }
             }
         } else {
-            // Zebricky dle sily bota i online ELO
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -461,6 +629,10 @@ fun OnlineHubScreen(
             } else if (sortedEntries.isEmpty()) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -480,6 +652,10 @@ fun OnlineHubScreen(
                     val favVar = CheckersVariant.fromId(item.favoriteVariant)
                     Card(
                         shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -506,7 +682,7 @@ fun OnlineHubScreen(
                                         style = MaterialTheme.typography.bodyLarge
                                     )
                                     Text(
-                                        text = "${favVar.badge} ${favVar.shortTitle} • Online ${item.onlineWins}V/${item.onlineLosses}P",
+                                        text = "${favVar.flagIcon} ${favVar.tabTitle} • Online ${item.onlineWins}V/${item.onlineLosses}P",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -519,7 +695,7 @@ fun OnlineHubScreen(
                                 } else {
                                     "${item.winsForBot(botDiff)} výher"
                                 },
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary,
                                 style = MaterialTheme.typography.titleMedium
                             )
@@ -529,12 +705,14 @@ fun OnlineHubScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "© 2026 Created by Pavel Mareš",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 8.dp)
         )
     }
 
@@ -588,6 +766,7 @@ private fun ActiveOnlineTableGame(
 
     val isHost = room.hostNick.equals(account.nick, ignoreCase = true)
     val myColor = if (isHost) PieceColor.WHITE else PieceColor.BLACK
+    val oppColor = myColor.opposite
 
     val boardState = remember(
         room.boardCode,
@@ -668,53 +847,70 @@ private fun ActiveOnlineTableGame(
         }
     }
 
+    val oppName = if (isHost) {
+        room.guestNick.ifBlank { "Čeká se na soupeře..." }
+    } else {
+        room.hostNick
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = if (boardState.turn == oppColor && room.status == "PLAYING") 1.5.dp else 1.dp,
+                color = if (boardState.turn == oppColor && room.status == "PLAYING") {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                }
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    MiniPieceBadge(color = oppColor, isKing = boardState.countKings(oppColor) > 0, size = 26.dp)
+                    Column {
+                        Text(
+                            text = oppName,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${boardState.countPieces(oppColor)} kamenů • ${boardState.countKings(oppColor)} dam",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Text(
-                    text = "${room.variant.badge} ${room.variant.fullTitle}",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = "${room.variant.flagIcon} ${room.variant.tabTitle}",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
-                )
-                val oppName = if (isHost) {
-                    room.guestNick.ifBlank { "Čekání na soupeře..." }
-                } else {
-                    room.hostNick
-                }
-                Text(
-                    text = "Soupeř: $oppName • Hraješ za: ${myColor.labelCz}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                val stateLabel = when {
-                    room.status == "WAITING" -> "⏳ Čeká se, až přisedne soupeř..."
-                    boardState.outcome != GameOutcome.ONGOING -> "🏁 ${boardState.outcomeReason}"
-                    boardState.turn == myColor -> "🟢 Jsi na tahu!"
-                    else -> "⌛ Tah soupeře..."
-                }
-                Text(
-                    text = stateLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Sachovnice na plnou sirku displeje s presne ctvercovou vyskou
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
@@ -722,7 +918,7 @@ private fun ActiveOnlineTableGame(
             val useCompactLandscape = maxWidth > 540.dp && maxWidth > maxHeight * 0.85f
             val boardModifier = if (useCompactLandscape) {
                 Modifier
-                    .width((maxHeight - 140.dp).coerceAtLeast(280.dp))
+                    .width((maxHeight - 150.dp).coerceAtLeast(260.dp))
                     .aspectRatio(1f)
             } else {
                 Modifier
@@ -767,30 +963,107 @@ private fun ActiveOnlineTableGame(
             )
         }
 
-        Row(
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                width = if (boardState.turn == myColor && room.status == "PLAYING") 1.5.dp else 1.dp,
+                color = if (boardState.turn == myColor && room.status == "PLAYING") {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                }
+            ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 10.dp)
         ) {
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        FirebaseClient.resignOrCloseTable(room, account.nick)
-                        onExitRoom()
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    when (room.status) {
-                        "WAITING" -> "Zrušit stůl"
-                        "PLAYING" -> "Vzdát a odejít"
-                        else -> "Zpět ke stolům"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    MiniPieceBadge(color = myColor, isKing = boardState.countKings(myColor) > 0, size = 26.dp)
+                    Column {
+                        Text(
+                            text = "${account.nick} (${myColor.labelCz})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${boardState.countPieces(myColor)} kamenů • ${boardState.countKings(myColor)} dam",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                }
+                val stateLabel = when {
+                    room.status == "WAITING" -> "⏳ Čekání"
+                    boardState.outcome != GameOutcome.ONGOING -> "🏁 Konec"
+                    mandatoryOrigins.isNotEmpty() -> "⚡ Povinný skok"
+                    boardState.turn == myColor -> "🟢 Jsi na tahu"
+                    else -> "⌛ Tah soupeře"
+                }
+                Text(
+                    text = stateLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
+        }
+
+        if (boardState.outcome != GameOutcome.ONGOING) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+            ) {
+                Text(
+                    text = "🏁 ${boardState.outcomeReason}",
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    FirebaseClient.resignOrCloseTable(room, account.nick)
+                    onExitRoom()
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp)
+                .heightIn(min = 48.dp)
+        ) {
+            Text(
+                text = when (room.status) {
+                    "WAITING" -> "Zrušit stůl a odejít"
+                    "PLAYING" -> "Vzdát partii a odejít"
+                    else -> "Zpět do online haly"
+                },
+                fontWeight = FontWeight.SemiBold,
+                softWrap = false,
+                maxLines = 1
+            )
         }
     }
 }
@@ -890,29 +1163,49 @@ fun AccountAuthDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    FilterChip(
-                        selected = !isRegister,
-                        onClick = {
-                            isRegister = false
-                            errorText = null
-                        },
-                        label = { Text("Přihlášení") }
-                    )
-                    FilterChip(
-                        selected = isRegister,
-                        onClick = {
-                            isRegister = true
-                            errorText = null
-                        },
-                        label = { Text("Registrace") }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(false to "Přihlášení", true to "Registrace").forEach { (regMode, label) ->
+                            val selected = (isRegister == regMode)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        isRegister = regMode
+                                        errorText = null
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // Tlacitko Spravce hesel vyhradne na Androidu (credentialBridge.isSupported == true)
                 if (credentialBridge.isSupported) {
                     OutlinedButton(
                         onClick = {
@@ -926,9 +1219,11 @@ fun AccountAuthDialog(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
-                        Text("🔑 Vyplnit uložený účet")
+                        Text("🔑 Vyplnit uložený účet", softWrap = false, maxLines = 1)
                     }
                 }
 
