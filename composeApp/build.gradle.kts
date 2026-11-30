@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
+import java.util.Properties
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
@@ -44,6 +46,46 @@ kotlin {
     }
 }
 
+val keystoreProperties = Properties()
+val keystorePropsFile = listOf(
+    rootProject.file("keystore.properties"),
+    project.file("keystore.properties")
+).firstOrNull { it.exists() }
+if (keystorePropsFile != null) {
+    keystorePropsFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+val ksPath = keystoreProperties.getProperty("storeFile")
+    ?: System.getenv("KEYSTORE_PATH")
+    ?: System.getenv("CM_KEYSTORE_PATH")
+val ksStorePass = keystoreProperties.getProperty("storePassword")
+    ?: keystoreProperties.getProperty("KEYSTORE_PASSWORD")
+    ?: System.getenv("KEYSTORE_PASSWORD")
+    ?: System.getenv("CM_KEYSTORE_PASSWORD")
+val ksKeyAlias = keystoreProperties.getProperty("keyAlias")
+    ?: keystoreProperties.getProperty("KEY_ALIAS")
+    ?: System.getenv("KEY_ALIAS")
+    ?: System.getenv("CM_KEY_ALIAS")
+val ksKeyPass = keystoreProperties.getProperty("keyPassword")
+    ?: keystoreProperties.getProperty("KEY_PASSWORD")
+    ?: System.getenv("KEY_PASSWORD")
+    ?: System.getenv("CM_KEY_PASSWORD")
+    ?: ksStorePass
+
+val resolvedKeystoreFile = ksPath?.takeIf { it.isNotBlank() }?.let { p ->
+    listOf(File(p), rootProject.file(p), project.file(p)).firstOrNull { it.exists() }
+} ?: listOf(
+    rootProject.file("keystore.jks"),
+    rootProject.file("release.keystore"),
+    project.file("keystore.jks"),
+    project.file("release.keystore")
+).firstOrNull { it.exists() }
+
+val hasReleaseKeystore = resolvedKeystoreFile != null &&
+    !ksStorePass.isNullOrBlank() &&
+    !ksKeyAlias.isNullOrBlank() &&
+    !ksKeyPass.isNullOrBlank()
+
 android {
     namespace = "cz.mares.dama"
     compileSdk = 36
@@ -56,6 +98,17 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = resolvedKeystoreFile
+                storePassword = ksStorePass
+                keyAlias = ksKeyAlias
+                keyPassword = ksKeyPass
+            }
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -65,6 +118,11 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
