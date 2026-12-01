@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -74,7 +73,6 @@ fun App() {
         var boardState by remember {
             mutableStateOf(CheckersEngine.createInitialState(CheckersVariant.CESKA))
         }
-        var undoStack by remember { mutableStateOf<List<GameBoardState>>(emptyList()) }
         var selectedWaypoints by remember { mutableStateOf<List<BoardPos>>(emptyList()) }
         var botThinking by remember { mutableStateOf(false) }
         var botResultRecordedForGame by remember { mutableStateOf(false) }
@@ -91,7 +89,6 @@ fun App() {
             localPlayMode = mode
             humanColor = playerSide
             boardState = CheckersEngine.createInitialState(variant)
-            undoStack = emptyList()
             selectedWaypoints = emptyList()
             botThinking = false
             botResultRecordedForGame = false
@@ -191,7 +188,6 @@ fun App() {
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                // Horni kompaktni lista bez orezavani textu
                 TopHeaderBar(
                     selectedVariant = selectedVariant,
                     mainSection = mainSection,
@@ -223,7 +219,6 @@ fun App() {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // Prehledny 5-sloupcovy prepinac vsech 5 variant damy
                         VariantSegmentedBar(
                             selectedVariant = selectedVariant,
                             onSelectVariant = { variant ->
@@ -237,7 +232,6 @@ fun App() {
                         val topSideColor = if (boardFlipped) PieceColor.WHITE else PieceColor.BLACK
                         val bottomSideColor = topSideColor.opposite
 
-                        // Horni hrac + tlacitko pro zmenu rezimu / sily AI
                         PlayerStatusStrip(
                             color = topSideColor,
                             name = labelForSide(
@@ -255,7 +249,6 @@ fun App() {
                             onActionChipClick = { showMatchSetupDialog = true }
                         )
 
-                        // Sachovnice roztazena na plnou sirku displeje s presne ctvercovou vyskou
                         BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.Center
@@ -292,7 +285,6 @@ fun App() {
                                     val chosenMove = result.completedMove
                                     if (chosenMove != null) {
                                         PlatformBridge.performHaptic()
-                                        undoStack = (undoStack + boardState).takeLast(40)
                                         boardState = CheckersEngine.applyTurnMove(boardState, chosenMove)
                                     } else if (result.updatedWaypoints.isNotEmpty()) {
                                         PlatformBridge.performHaptic()
@@ -302,7 +294,6 @@ fun App() {
                             )
                         }
 
-                        // Spodni hrac
                         PlayerStatusStrip(
                             color = bottomSideColor,
                             name = labelForSide(
@@ -323,7 +314,6 @@ fun App() {
                             }
                         )
 
-                        // Banner konce hry
                         if (boardState.outcome != GameOutcome.ONGOING) {
                             Card(
                                 shape = RoundedCornerShape(16.dp),
@@ -373,35 +363,16 @@ fun App() {
                             }
                         }
 
-                        // Spodni ovladaci lista 4 akcnich tlacitek bez lamani slov
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 10.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                enabled = undoStack.isNotEmpty() && !botThinking,
-                                onClick = {
-                                    selectedWaypoints = emptyList()
-                                    if (undoStack.isNotEmpty()) {
-                                        boardState = undoStack.last()
-                                        undoStack = undoStack.dropLast(1)
-                                        botResultRecordedForGame = false
-                                    }
-                                },
-                                shape = RoundedCornerShape(13.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                            ) {
-                                Text("↩️ Zpět", fontSize = 13.sp, softWrap = false, maxLines = 1)
-                            }
                             OutlinedButton(
                                 onClick = { manualFlip = !manualFlip },
                                 shape = RoundedCornerShape(13.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -411,7 +382,7 @@ fun App() {
                             OutlinedButton(
                                 onClick = { showMatchSetupDialog = true },
                                 shape = RoundedCornerShape(13.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -421,7 +392,7 @@ fun App() {
                             Button(
                                 onClick = { startFreshGame() },
                                 shape = RoundedCornerShape(13.dp),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -534,7 +505,6 @@ private fun TopHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Segmentovy prepinac Hra | Online
             Surface(
                 shape = RoundedCornerShape(13.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -618,7 +588,6 @@ private fun TopHeaderBar(
                 }
             }
 
-            // Ciste tlacitko Pravidla hry
             Surface(
                 shape = RoundedCornerShape(13.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant,
